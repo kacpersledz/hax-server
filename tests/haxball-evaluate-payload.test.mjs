@@ -187,7 +187,7 @@ test('initialization loads the module-relative stadium in Node and selects it be
     const firstPlayer = { id: 7, name: 'Test player', auth: 'valid-auth', admin: true };
     roomPlayers.push(firstPlayer);
     room.onPlayerJoin(firstPlayer);
-    assert.match(announcements.filter(item => item.target === 7).map(item => item.message).join(' '), /!comp start.*!comp mode single.*!comp mode rematch/);
+    assert.match(announcements.filter(item => item.target === 7).map(item => item.message).join(' '), /!comp start.*!comp mode single\|rematch.*!comp time.*18 min/);
     const greetingCount = announcements.length;
     const secondPlayer = { id: 8, name: 'Second', auth: 'second-auth' };
     roomPlayers.push(secondPlayer);

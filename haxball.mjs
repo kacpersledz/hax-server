@@ -128,6 +128,13 @@ async function initializeRoom(token = null) {
         diagnosticsFactorySource,
     }) => {
         const room = window.HBInit(config);
+        // The Headless API has no time-limit getter, so keep the last value
+        // applied while the room is stopped for competition planning.
+        let effectiveMatchTimeLimitMinutes = null;
+        const setEffectiveMatchTimeLimit = minutes => {
+            room.setTimeLimit(minutes);
+            effectiveMatchTimeLimitMinutes = minutes;
+        };
         const createGoalAttributionEngine = eval(goalAttributionFactorySource);
         const createStadiumRandomizer = eval(randomizerFactorySource);
         const randomizeStadiumDefinition = eval(randomizeDefinitionSource);
@@ -158,7 +165,7 @@ async function initializeRoom(token = null) {
         };
         stadiumRandomizer.initializeStadium();
         room.setScoreLimit(0);
-        room.setTimeLimit(3);
+        setEffectiveMatchTimeLimit(3);
         room.onRoomLink = (url) => window.onRoomLinkSet(url);
 
         // Stats tracking state
@@ -178,6 +185,8 @@ async function initializeRoom(token = null) {
             room, randomizer: stadiumRandomizer,
             getAuth: id => gameState.playerAuthMap[id]?.auth,
             isRunning: () => gameState.isGameRunning || room.getScores?.() != null,
+            getMatchDurationMinutes: () => effectiveMatchTimeLimitMinutes,
+            maxPlayers: config.maxPlayers,
         });
         room.onPlayerTeamChange = (player, byPlayer) => {
             event('playerTeamChange', { player: playerInfo(player), byPlayer: playerInfo(byPlayer) });
@@ -225,8 +234,8 @@ async function initializeRoom(token = null) {
             updateAdmins();
 
             if (room.getPlayerList().length === 1) {
-                room.sendAnnouncement('👋 Witaj! Admin: !comp start — start zawodów dla 4 graczy (domyślnie z rewanżami).', player.id, 0xFFFFFF, 'normal', 1);
-                room.sendAnnouncement('⚙️ !comp mode single — bez rewanżów; !comp mode rematch — z rewanżami. Ustaw przed startem.', player.id, 0xFFFFFF, 'normal', 0);
+                room.sendAnnouncement(`👋 Witaj! Admin: !comp start — zawody dla parzystej liczby graczy (2–${config.maxPlayers}), domyślnie z rewanżami.`, player.id, 0xFFFFFF, 'normal', 1);
+                room.sendAnnouncement('⚙️ !comp mode single|rematch — wybór rewanżów; !comp time <minuty> — budżet (domyślnie 18 min). Ustaw przed startem.', player.id, 0xFFFFFF, 'normal', 0);
             }
 
             // Store player auth mapping (room.getPlayerList() doesn't include auth)
