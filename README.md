@@ -82,6 +82,27 @@ locally at startup; randomization does not make network requests.
 
 ## Competitions
 
-An admin starts a competition with exactly four authenticated players in the room using `!comp start`. The default `rematch` mode plays all three 2v2 partnerships twice, swapping sides for the second match (six matches). `!comp mode single` selects one match per partnership (three matches); `!comp mode rematch` restores the default. Select the mode before starting. Physics are randomized and confirmed before every match. The next match starts without a deliberate delay. No new competition starts automatically.
+An admin can start a competition with any even number of 2–12 authenticated players in the room. All participants need a valid, unique auth. They are split into equal teams; players who join after the start remain spectators. The default mode is `rematch` and the default planned playing-time budget is 18 minutes.
 
-`!comp status`, `!comp pause`, `!comp resume`, and `!comp stop` provide admin control. Pausing does not stop a match. If a participant leaves or an admin changes teams, the competition pauses; restore the same participants to their teams and use `!comp resume`. A match stopped while paused is counted, and the next match starts after resuming. Stopping a match normally counts its current score. `!comp stop` ends the competition without stopping an ongoing match. Additional players may spectate after the competition starts. The competition state is lost on room restart.
+Use `!comp time <minutes>` to set a positive whole-minute budget while no competition is active. The setting lasts until changed or the room restarts. `!comp mode single` schedules one match per selected team arrangement; `!comp mode rematch` schedules each selected arrangement twice, immediately swapping red and blue for the rematch. The mode and budget can be checked with `!comp status`.
+
+For `N` participants, the room generates `C(N, N/2) / 2` unique balanced arrangements, treating mirrored sides as the same arrangement. Given an effective match time limit of `D` minutes, it plans at most `floor(budget / D)` arrangements in `single` mode or `floor(budget / (2 × D))` in `rematch` mode, capped by the number available. Starting is rejected when the match limit is unavailable, invalid, unlimited, or the budget cannot fit one complete arrangement. The room has no Headless API getter for the configured limit, so the server tracks the value it sets.
+
+When the budget requires selecting only some arrangements, the first is random. The scheduler then greedily chooses arrangements that minimize the incremental sum of squared counts for teammate pairs, randomly breaking score ties. Each arrangement contributes to pairing counts once; a rematch does not count as a new pairing. The initial red/blue orientation of each selected arrangement is randomized. Physics are randomized and confirmed before every match, including rematches, and matches progress automatically.
+
+The budget limits planned regulation playing time. It does not set a deadline: actual elapsed time can be longer because of pauses, setup, or overtime, and an in-progress match or overtime is never interrupted by the budget.
+
+With the default 18-minute budget and three-minute matches:
+
+| Players | Format | Unique arrangements available | `single` matches | `rematch` matches |
+| ---: | :---: | ---: | ---: | ---: |
+| 2 | 1v1 | 1 | 1 | 2 |
+| 4 | 2v2 | 3 | 3 | 6 |
+| 6 | 3v3 | 10 | 6 | 6 |
+| 8 | 4v4 | 35 | 6 | 6 |
+| 10 | 5v5 | 126 | 6 | 6 |
+| 12 | 6v6 | 462 | 6 | 6 |
+
+For example, 1v1 has one arrangement, so `rematch` plays two matches with sides swapped. 2v2 can fit all three unique partnerships twice (six matches). 3v3 has ten possible arrangements, so the default budget schedules three arrangements and their rematches (six matches), chosen to spread teammate pairings as evenly as possible.
+
+`!comp status`, `!comp pause`, `!comp resume`, and `!comp stop` provide admin control. Pausing does not stop a match. If a participant leaves or an admin changes teams, the competition pauses; restore the same participants to their teams and use `!comp resume`. Participant matching uses auth, so a reconnect with a new transient player ID can resume the same competition. A match stopped while paused is counted, and the next match starts after resuming. Stopping a match normally counts its current score. `!comp stop` ends the competition without stopping an ongoing match. Additional players may spectate after the competition starts. The competition state is lost on room restart.
