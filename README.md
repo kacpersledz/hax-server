@@ -24,14 +24,18 @@ verified before production activation. No new port forwarding is assumed.
 
 ## Releases
 
-Woodpecker builds ARM64 on stable Git tags (e.g. v1.0.0), publishes the exact
-version and moving major tag to the private Registry, then requests only
-hax-server deployment. Configure trusted Docker volume permission and Tag-event
-registry_username, registry_password, malina_deploy_api_url and
-malina_service_token secrets. Use only a Hax-scoped token. Initial bootstrap:
-publish the image before enabling Hax in Malina; the first deployment step may
-fail until Hax is enabled and its token provisioned. Retry the same tag after
-activation. No old Portainer webhook is needed.
+The release version is declared in package.json (initially 1.0.0).
+Woodpecker runs on pushes to master, publishes the exact version and moving
+major image tag, then requests only hax-server deployment. No Git tags are
+required. Bump package.json and package-lock.json together for each new release.
+Exact image versions are immutable: retrying the same commit is supported,
+but another commit with an already published version is rejected.
+Configure trusted Docker volume permission and Push-event registry_username,
+registry_password, malina_deploy_api_url and malina_service_token secrets.
+Use only a Hax-scoped token. Initial bootstrap: publish the image before
+enabling Hax in Malina; deployment may fail until activation and token
+provisioning. Retry the original pipeline after activation.
+No old Portainer webhook is needed.
 
 ## Chat commands
 

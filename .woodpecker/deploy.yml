@@ -1,6 +1,6 @@
 when:
-  - event: tag
-    ref: refs/tags/v*
+  - event: push
+    branch: master
 
 concurrency:
   limit: 1
@@ -19,7 +19,8 @@ steps:
     commands:
       - |
         set -eu
-        version="$${CI_COMMIT_TAG#v}"
+        version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' package.json)
+        test -n "$version"
         printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
         major="$${version%%.*}"
         image="$REGISTRY/hax-server/app"
