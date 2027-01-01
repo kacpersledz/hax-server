@@ -3,6 +3,25 @@
 A HaxBall room hosted through the Headless API, with match statistics and
 optional randomized stadium physics.
 
+## Local browser deployment
+
+The image bundles the pinned Playwright Chromium and its OS dependencies.
+The Node.js server stays available while idle; Chromium starts when a room is
+requested and closes when the room stops, startup fails, or the browser crashes.
+No remote browser service or WS_PATH is needed.
+
+For a fresh local deployment, set USERNAME and PASSWORD and run
+`docker compose up -d --build`. The admin interface is published on loopback.
+The container runs as the node user (UID/GID 1000); before adopting an existing
+volume, back it up and verify this user can read and write the database and
+backup directory. Do not initialize a replacement database over historical data.
+
+Chromium sandboxing is explicitly enabled. Verify that the host kernel and
+container seccomp/user-namespace policy permit sandboxed Chromium; do not
+silently disable the sandbox or use privileged mode if startup fails.
+Bridge networking is the default. Actual external WebRTC room joins must be
+verified before production activation. No new port forwarding is assumed.
+
 ## Chat commands
 
 | Command | Description |

@@ -1,7 +1,7 @@
 {
   "name": "haxball-server",
   "version": "1.0.0",
-  "description": "A Haxball server that connects to a remote Playwright instance.",
+  "description": "A Haxball server with on-demand local Chromium.",
   "main": "haxball.mjs",
   "type": "module",
   "scripts": {

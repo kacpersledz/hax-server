@@ -1,5 +1,3 @@
-version: "3.8" # Specifying a version is good practice
-
 services:
   haxball-server:
     image: "register.kacpersledz.com/hax-server/app:0.1.0"
@@ -7,16 +5,12 @@ services:
       context: .
       dockerfile: Dockerfile
     restart: unless-stopped
-    # Pass the WS_PATH from a .env file or the environment to the container.
-    # This should match the WS_PATH used by your playwright-server.
+    init: true
     environment:
-      - WS_PATH=${WS_PATH}
-      - USERNAME=${USERNAME}
-      - PASSWORD=${PASSWORD}
+      - USERNAME=${USERNAME:?Set USERNAME}
+      - PASSWORD=${PASSWORD:?Set PASSWORD}
     ports:
-      - "5010:8080"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "127.0.0.1:5010:8080"
     volumes:
       - haxball-data:/app/data
 
