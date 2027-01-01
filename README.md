@@ -26,16 +26,16 @@ verified before production activation. No new port forwarding is assumed.
 
 The release version is declared in package.json (initially 1.0.0).
 Woodpecker runs on pushes to master, publishes the exact version and moving
-major image tag, and a separate manual pipeline requests only hax-server deployment. No Git tags are
+major image tag, and a dependent deployment workflow requests only hax-server deployment. No Git tags are
 required. Bump package.json and package-lock.json together for each new release.
 Exact image versions are immutable: retrying the same commit is supported,
 but another commit with an already published version is rejected.
 Configure trusted Docker volume permission and Push-event registry_username,
-registry_password, malina_deploy_api_url and malina_service_token secrets.
+registry_password, malina_deploy_api_url and malina_service_token secrets (also allow Manual for deployment).
 Use only a Hax-scoped token. Initial bootstrap: publish the image via the master-push publication pipeline before enabling Hax
-in Malina. The separate manual deploy pipeline can be run after activation and
-scope provisioning. Subsequent master pushes publish automatically; run the
-manual deploy pipeline to reconcile the published major.
+in Malina. The independent deployment workflow may fail until activation and scope
+provisioning. Run deploy-service manually after provisioning. Subsequent master
+pushes publish and automatically request deployment in order.
 No old Portainer webhook is needed.
 
 ## Chat commands
