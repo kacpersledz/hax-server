@@ -1,7 +1,7 @@
 {
   "name": "haxball-server",
   "version": "1.0.0",
-  "description": "A Haxball server that connects to a remote Playwright instance.",
+  "description": "A Haxball server with on-demand local Chromium.",
   "main": "haxball.mjs",
   "type": "module",
   "scripts": {
@@ -18,6 +18,6 @@
   "license": "ISC",
   "dependencies": {
     "better-sqlite3": "^11.0.0",
-    "playwright": "1.48.2"
+    "playwright": "1.63.0"
   }
 }

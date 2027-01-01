@@ -3,6 +3,41 @@
 A HaxBall room hosted through the Headless API, with match statistics and
 optional randomized stadium physics.
 
+## Local browser deployment
+
+The image bundles the pinned Playwright Chromium and its OS dependencies.
+The Node.js server stays available while idle; Chromium starts when a room is
+requested and closes when the room stops, startup fails, or the browser crashes.
+No remote browser service or WS_PATH is needed.
+
+For a fresh local deployment, set USERNAME and PASSWORD and run
+`docker compose up -d --build`. The admin interface is published on loopback.
+The container runs as the node user (UID/GID 1000); before adopting an existing
+volume, back it up and verify this user can read and write the database and
+backup directory. Do not initialize a replacement database over historical data.
+
+Chromium's internal sandbox is deliberately disabled for this limited-purpose
+browser. The accepted trade-off is ordinary Docker isolation with non-root
+execution, no added capabilities or custom seccomp policy. Browser compromise
+may expose Hax data and credentials within the container. Bridge networking is the default. Actual external WebRTC room joins must be
+verified before production activation. No new port forwarding is assumed.
+
+## Releases
+
+The release version is declared in package.json (initially 1.0.0).
+Woodpecker runs on pushes to master, publishes the exact version and moving
+major image tag, and a dependent deployment workflow requests only hax-server deployment. No Git tags are
+required. Bump package.json and package-lock.json together for each new release.
+Exact image versions are immutable: retrying the same commit is supported,
+but another commit with an already published version is rejected.
+Configure trusted Docker volume permission and Push-event registry_username,
+registry_password, malina_deploy_api_url and malina_service_token secrets (also allow Manual for deployment).
+Use only a Hax-scoped token. Initial bootstrap: publish the image via the master-push publication pipeline before enabling Hax
+in Malina. The independent deployment workflow may fail until activation and scope
+provisioning. Run deploy-service manually after provisioning. Subsequent master
+pushes publish and automatically request deployment in order.
+No old Portainer webhook is needed.
+
 ## Chat commands
 
 | Command | Description |

@@ -1,29 +1,19 @@
-# Use Node.js 24 (Debian-based for better ARM64 support and prebuilt binaries)
-FROM node:24-slim
+FROM node:24-bookworm-slim
 
-# Set the working directory inside the container
 WORKDIR /app
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
-# Install build dependencies for native modules (better-sqlite3)
-# ARM64 binaries are not available, so we need to compile from source
-RUN apt-get update && apt-get install -y \
-    python3 \
-    make \
-    g++ \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy package.json and package-lock.json (if available)
-# This leverages Docker's build cache.
 COPY package*.json ./
+RUN npm ci \
+    && npx playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install dependencies
-RUN npm install
-
-# Copy the rest of the application code
 COPY . .
+RUN mkdir -p /app/data && chown node:node /app/data
+USER node
 
-# Create data directory for SQLite database
-RUN mkdir -p /app/data
-
-# The command to run when the container starts
-CMD [ "npm", "run", "start" ]
+CMD ["node", "server.mjs"]

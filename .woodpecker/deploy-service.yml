@@ -1,0 +1,33 @@
+when:
+  - event: push
+    branch: master
+  - event: manual
+    branch: master
+
+depends_on:
+  - name: deploy
+    optional: true
+
+concurrency:
+  limit: 1
+
+steps:
+  - name: deploy-hax
+    image: curlimages/curl:8.11.1
+    environment:
+      MALINA_DEPLOY_API_URL:
+        from_secret: malina_deploy_api_url
+      MALINA_SERVICE_TOKEN:
+        from_secret: malina_service_token
+    commands:
+      - |
+        set -eu
+        if [ -z "$MALINA_SERVICE_TOKEN" ]; then
+          echo "Hax deployment token not provisioned; publication is independent. Configure the scoped token and run this workflow manually."
+          exit 1
+        fi
+        curl --fail-with-body --silent --show-error --max-time 300 \
+          --request POST \
+          --header "Authorization: Bearer $MALINA_SERVICE_TOKEN" \
+          "$MALINA_DEPLOY_API_URL/v1/services/hax-server"
+

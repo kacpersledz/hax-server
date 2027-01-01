@@ -1,0 +1,58 @@
+when:
+  - event: push
+    branch: master
+
+concurrency:
+  limit: 1
+
+steps:
+  - name: publish-release
+    image: docker:27.5.1-cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      REGISTRY_USERNAME:
+        from_secret: registry_username
+      REGISTRY_PASSWORD:
+        from_secret: registry_password
+      REGISTRY: 127.0.0.1:5000
+    commands:
+      - |
+        set -eu
+        version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' package.json)
+        test -n "$version"
+        printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+        major="$${version%%.*}"
+        image="$REGISTRY/hax-server/app"
+        printf '%s' "$REGISTRY_PASSWORD" | docker login "$REGISTRY" --username "$REGISTRY_USERNAME" --password-stdin
+        if result=$(docker pull "$image:$major" 2>&1); then
+          current=$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image:$major")
+          printf '%s\n' "$current" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          test "$major" = "$${current%%.*}"
+          test "$(printf '%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$version" || {
+            echo "Refusing to move major tag backwards from $current to $version"
+            exit 1
+          }
+        elif ! printf '%s\n' "$result" | grep -qiE 'manifest unknown|no such manifest|manifest for .* not found|failed to resolve reference .*: not found$'; then
+          printf '%s\n' "$result" >&2
+          exit 1
+        fi
+        if result=$(docker pull "$image:$version" 2>&1); then
+          test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image:$version")" = "$CI_COMMIT_SHA"
+        elif printf '%s\n' "$result" | grep -qiE 'manifest unknown|no such manifest|manifest for .* not found|failed to resolve reference .*: not found$'; then
+          docker buildx build --platform linux/arm64 --load --tag "$image:$version" \
+            --label "org.opencontainers.image.version=$version" \
+            --label "org.opencontainers.image.revision=$CI_COMMIT_SHA" .
+          docker push "$image:$version"
+        else
+          printf '%s\n' "$result" >&2
+          exit 1
+        fi
+        test "$(docker image inspect --format '{{.Architecture}}' "$image:$version")" = arm64
+        docker tag "$image:$version" "$image:$major"
+        docker push "$image:$major"
+        docker pull "$image:$major"
+        test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image:$major")" = "$version"
+        test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image:$major")" = "$CI_COMMIT_SHA"
+        test "$(docker image inspect --format '{{.Architecture}}' "$image:$major")" = arm64
+

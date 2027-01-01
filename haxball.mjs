@@ -12,14 +12,16 @@ import {
     randomizeStadiumDefinition,
 } from "./stadiums/randomizer.mjs";
 
-// The WebSocket endpoint for the existing Playwright server.
-const wsPath = process.env.WS_PATH;
+let starting = null;
+let stopping = null;
+let roomLinkTimer = null;
 
 let state = {
     status: 'stopped', // Can be: stopped, starting, running, stopping, error
     status_message: 'Room is stopped.',
     room_url: null,
     browser: null,
+    context: null,
     page: null,
     statsTracker: null,
 };
@@ -84,7 +86,10 @@ export function getStatsTracker() {
 async function initializeRoom(token = null) {
     if (!state.page) return;
 
-    await state.page.exposeFunction("onRoomLinkSet", (url) => {
+    const page = state.page;
+    await page.exposeFunction("onRoomLinkSet", (url) => {
+        if (state.page !== page || state.status !== "starting") return;
+        clearTimeout(roomLinkTimer);
         console.log("==================================================");
         console.log(`🎉 Haxball Room URL: ${url}`);
         console.log("==================================================");
@@ -116,7 +121,7 @@ async function initializeRoom(token = null) {
     const randomizeDefinitionSource = `(${randomizeStadiumDefinition.toString()})`;
     const getPhysicsSource = `(${getStadiumPhysics.toString()})`;
 
-    await state.page.evaluate(({
+    await page.evaluate(({
         config,
         goalAttributionFactorySource,
         stadiumSource,
@@ -632,95 +637,139 @@ async function initializeRoom(token = null) {
         diagnosticsFactorySource,
     });
 
-    updateState({ status_message: 'Room script executed. Waiting for room link...' });
+    if (state.status === 'starting') {
+        updateState({ status_message: 'Room script executed. Waiting for room link...' });
+    }
 }
 
 export async function start(token) {
-    if (!token) {
-        throw new Error('A reCAPTCHA token is required to start the room.');
-    }
-    if (state.status !== 'stopped') {
+    if (!token) throw new Error('A reCAPTCHA token is required to start the room.');
+    if (state.status !== 'stopped' || starting || stopping) {
         throw new Error(`Cannot start room when status is ${state.status}.`);
     }
 
-    if (!wsPath) {
-        const errorMsg = "FATAL: The WS_PATH environment variable is not set.";
-        updateState({ status: 'error', status_message: errorMsg });
-        throw new Error(errorMsg);
-    }
+    updateState({ status: 'starting', status_message: 'Launching local Chromium...' });
+    const checkStarting = () => {
+        if (state.status === 'stopping') throw new Error('Room startup cancelled.');
+    };
 
-    updateState({ status: 'starting', status_message: 'Connecting to Playwright server...' });
-
-    try {
-        const browser = await chromium.connect(wsPath, { timeout: 20000 });
-        updateState({ browser, status_message: 'Connected to Playwright. Opening new page...' });
+    starting = (async () => {
+        const browser = await chromium.launch({
+            headless: true,
+            chromiumSandbox: false, // Accepted trade-off: non-root, ordinary Docker isolation.
+            timeout: 20000,
+        });
+        updateState({ browser });
+        browser.on('disconnected', () => {
+            if (state.browser === browser && state.status !== 'stopping') {
+                void stop('Browser disconnected.').catch(console.error);
+            }
+        });
+        checkStarting();
 
         const context = await browser.newContext();
+        updateState({ context });
+        checkStarting();
         const page = await context.newPage();
         updateState({ page, status_message: 'Navigating to Haxball headless URL...' });
+        page.on('close', () => {
+            if (state.page === page && state.status !== 'stopping') {
+                void stop('Page was closed.').catch(console.error);
+            }
+        });
+        page.on('crash', () => {
+            if (state.page === page && state.status !== 'stopping') {
+                void stop('Page crashed.').catch(console.error);
+            }
+        });
+        page.on('console', msg => console.log(`[Browser]: ${msg.text()}`));
+        checkStarting();
 
-        page.on('close', () => stop('Page was closed.'));
-        page.on("console", (msg) => console.log(`[Browser]: ${msg.text()}`));
-
-        await page.goto("https://html5.haxball.com/headless", { timeout: 30000 });
+        await page.goto('https://html5.haxball.com/headless', { timeout: 30000 });
+        checkStarting();
         updateState({ status_message: 'Waiting for Haxball to load...' });
-
         await page.waitForFunction(() => window.HBInit, null, { timeout: 30000 });
+        checkStarting();
 
-        // Initialize stats tracker
         updateState({ status_message: 'Initializing stats tracker...' });
         const statsTracker = new HaxballStatsTracker(page, './data/stats.db');
-        await statsTracker.initialize();
         updateState({ statsTracker });
-
+        await statsTracker.initialize();
+        checkStarting();
         await initializeRoom(token);
+        checkStarting();
+        if (state.status === 'starting') {
+            roomLinkTimer = setTimeout(() => {
+                if (state.page === page && state.status === 'starting') {
+                    void stop('Timed out waiting for room link.').catch(console.error);
+                }
+            }, 30000);
+        }
+    })();
 
+    try {
+        await starting;
     } catch (error) {
-        console.error("❌ An error occurred during startup:", error);
+        console.error('Room startup failed:', error);
+        // Release the startup promise before waiting for cleanup.
+        starting = null;
         await stop(`Error during startup: ${error.message}`);
-        throw error; // Re-throw to inform the caller
+        throw error;
+    } finally {
+        starting = null;
     }
 }
 
-export async function stop(reason = 'Room stopped by admin.') {
-    if (state.status === 'stopped') return;
+export function stop(reason = 'Room stopped by admin.') {
+    if (stopping) return stopping;
+    if (state.status === 'stopped') return Promise.resolve();
 
     updateState({ status: 'stopping', status_message: `Stopping room: ${reason}` });
+    clearTimeout(roomLinkTimer);
+    roomLinkTimer = null;
 
-    // Close stats tracker
-    if (state.statsTracker) {
+    // Closing an acquired browser interrupts pending navigation/evaluation.
+    // Wait for startup too, so a browser acquired during cancellation cannot leak.
+    const pending = starting;
+    stopping = (async () => {
         try {
-            state.statsTracker.close();
-        } catch (e) {
-            console.error("Ignoring error while closing stats tracker:", e.message);
+            if (state.browser) await state.browser.close();
+        } catch (error) {
+            console.error('Error interrupting browser:', error);
         }
-    }
-
-    if (state.page && !state.page.isClosed()) {
+        if (pending) await pending.catch(() => {});
+        const { browser, context, statsTracker } = state;
+        let cleanupError;
         try {
-            await state.page.close();
-        } catch (e) {
-            console.error("Ignoring error while closing page:", e.message);
+            if (context && browser?.isConnected()) await context.close();
+        } catch (error) {
+            console.error('Error closing browser context:', error);
         }
-    }
-
-    // We connected to an existing browser server, so we should not close the browser itself.
-    // We just disconnect from it.
-    if (state.browser && state.browser.isConnected()) {
         try {
-            await state.browser.disconnect();
-        } catch (e) {
-            console.error("Ignoring error while disconnecting browser:", e.message);
+            if (browser) await browser.close();
+        } catch (error) {
+            cleanupError = error;
+            console.error('Error closing browser:', error);
         }
-    }
-
-    // Reset state
-    updateState({
-        status: 'stopped',
-        status_message: reason,
-        room_url: null,
-        browser: null,
-        page: null,
-        statsTracker: null,
-    });
+        try {
+            statsTracker?.close();
+        } catch (error) {
+            cleanupError ??= error;
+            console.error('Error closing stats tracker:', error);
+        }
+        if (cleanupError || browser?.isConnected()) {
+            updateState({ status: 'error', room_url: null, status_message: 'Cleanup failed; restart Hax container before starting another room.' });
+            throw cleanupError ?? new Error('Browser is still connected.');
+        }
+        updateState({
+            status: 'stopped',
+            status_message: reason,
+            room_url: null,
+            browser: null,
+            context: null,
+            page: null,
+            statsTracker: null,
+        });
+    })().finally(() => { stopping = null; });
+    return stopping;
 }

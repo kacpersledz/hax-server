@@ -5,6 +5,10 @@ import { start, stop, getRoomState, setStateUpdateCallback, getStatsTracker } fr
 import { StatsDatabase } from './stats/index.mjs';
 
 const PORT = process.env.PORT || 8080;
+if (!process.env.USERNAME || !process.env.PASSWORD) {
+    throw new Error('USERNAME and PASSWORD are required.');
+}
+let shuttingDown = false;
 
 // Array to hold connected SSE clients
 let clients = [];
@@ -43,6 +47,11 @@ function sendStateToAllClients() {
 setStateUpdateCallback(sendStateToAllClients);
 
 const server = http.createServer(async (req, res) => {
+    if (shuttingDown) {
+        res.writeHead(503);
+        res.end('Server shutting down.');
+        return;
+    }
     const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = parsedUrl.pathname;
 
@@ -157,6 +166,7 @@ const server = http.createServer(async (req, res) => {
         req.on('end', async () => {
             try {
                 const { token } = JSON.parse(body);
+                if (shuttingDown) throw new Error('Server shutting down.');
                 await start(token);
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ message: "Room start initiated." }));
@@ -366,3 +376,23 @@ server.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}/`);
     console.log(`SSE endpoint at http://localhost:${PORT}/events`);
 });
+
+async function shutdown() {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    server.close();
+    for (const client of clients) client.res.end();
+    await stop('Server shutting down.');
+    backupDb?.close();
+    server.closeAllConnections();
+}
+
+for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => {
+        void shutdown().catch(error => {
+            console.error('Shutdown failed:', error);
+            process.exitCode = 1;
+            server.closeAllConnections();
+        });
+    });
+}
