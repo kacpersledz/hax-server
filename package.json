@@ -18,6 +18,6 @@
   "license": "ISC",
   "dependencies": {
     "better-sqlite3": "^11.0.0",
-    "playwright": "1.48.2"
+    "playwright": "1.63.0"
   }
 }

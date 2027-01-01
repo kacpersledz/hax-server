@@ -656,7 +656,7 @@ export async function start(token) {
     starting = (async () => {
         const browser = await chromium.launch({
             headless: true,
-            chromiumSandbox: true,
+            chromiumSandbox: false, // Accepted trade-off: non-root, ordinary Docker isolation.
             timeout: 20000,
         });
         updateState({ browser });
@@ -739,6 +739,7 @@ export function stop(reason = 'Room stopped by admin.') {
         }
         if (pending) await pending.catch(() => {});
         const { browser, context, statsTracker } = state;
+        let cleanupError;
         try {
             if (context && browser?.isConnected()) await context.close();
         } catch (error) {
@@ -747,12 +748,18 @@ export function stop(reason = 'Room stopped by admin.') {
         try {
             if (browser) await browser.close();
         } catch (error) {
+            cleanupError = error;
             console.error('Error closing browser:', error);
         }
         try {
             statsTracker?.close();
         } catch (error) {
+            cleanupError ??= error;
             console.error('Error closing stats tracker:', error);
+        }
+        if (cleanupError || browser?.isConnected()) {
+            updateState({ status: 'error', room_url: null, status_message: 'Cleanup failed; restart Hax container before starting another room.' });
+            throw cleanupError ?? new Error('Browser is still connected.');
         }
         updateState({
             status: 'stopped',

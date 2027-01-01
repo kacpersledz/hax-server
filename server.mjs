@@ -5,6 +5,9 @@ import { start, stop, getRoomState, setStateUpdateCallback, getStatsTracker } fr
 import { StatsDatabase } from './stats/index.mjs';
 
 const PORT = process.env.PORT || 8080;
+if (!process.env.USERNAME || !process.env.PASSWORD) {
+    throw new Error('USERNAME and PASSWORD are required.');
+}
 let shuttingDown = false;
 
 // Array to hold connected SSE clients

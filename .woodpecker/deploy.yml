@@ -56,18 +56,3 @@ steps:
         test "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$image:$major")" = "$CI_COMMIT_SHA"
         test "$(docker image inspect --format '{{.Architecture}}' "$image:$major")" = arm64
 
-  - name: deploy-hax
-    image: curlimages/curl:8.11.1
-    environment:
-      MALINA_DEPLOY_API_URL:
-        from_secret: malina_deploy_api_url
-      MALINA_SERVICE_TOKEN:
-        from_secret: malina_service_token
-    commands:
-      - >-
-        curl --fail-with-body --silent --show-error --max-time 300
-        --request POST
-        --header "Authorization: Bearer $MALINA_SERVICE_TOKEN"
-        "$MALINA_DEPLOY_API_URL/v1/services/hax-server"
-    depends_on:
-      - publish-release

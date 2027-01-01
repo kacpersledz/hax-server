@@ -16,25 +16,26 @@ The container runs as the node user (UID/GID 1000); before adopting an existing
 volume, back it up and verify this user can read and write the database and
 backup directory. Do not initialize a replacement database over historical data.
 
-Chromium sandboxing is explicitly enabled. Verify that the host kernel and
-container seccomp/user-namespace policy permit sandboxed Chromium; do not
-silently disable the sandbox or use privileged mode if startup fails.
-Bridge networking is the default. Actual external WebRTC room joins must be
+Chromium's internal sandbox is deliberately disabled for this limited-purpose
+browser. The accepted trade-off is ordinary Docker isolation with non-root
+execution, no added capabilities or custom seccomp policy. Browser compromise
+may expose Hax data and credentials within the container. Bridge networking is the default. Actual external WebRTC room joins must be
 verified before production activation. No new port forwarding is assumed.
 
 ## Releases
 
 The release version is declared in package.json (initially 1.0.0).
 Woodpecker runs on pushes to master, publishes the exact version and moving
-major image tag, then requests only hax-server deployment. No Git tags are
+major image tag, and a separate manual pipeline requests only hax-server deployment. No Git tags are
 required. Bump package.json and package-lock.json together for each new release.
 Exact image versions are immutable: retrying the same commit is supported,
 but another commit with an already published version is rejected.
 Configure trusted Docker volume permission and Push-event registry_username,
 registry_password, malina_deploy_api_url and malina_service_token secrets.
-Use only a Hax-scoped token. Initial bootstrap: publish the image before
-enabling Hax in Malina; deployment may fail until activation and token
-provisioning. Retry the original pipeline after activation.
+Use only a Hax-scoped token. Initial bootstrap: publish the image via the master-push publication pipeline before enabling Hax
+in Malina. The separate manual deploy pipeline can be run after activation and
+scope provisioning. Subsequent master pushes publish automatically; run the
+manual deploy pipeline to reconcile the published major.
 No old Portainer webhook is needed.
 
 ## Chat commands
