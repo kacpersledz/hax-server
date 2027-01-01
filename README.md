@@ -22,6 +22,17 @@ silently disable the sandbox or use privileged mode if startup fails.
 Bridge networking is the default. Actual external WebRTC room joins must be
 verified before production activation. No new port forwarding is assumed.
 
+## Releases
+
+Woodpecker builds ARM64 on stable Git tags (e.g. v1.0.0), publishes the exact
+version and moving major tag to the private Registry, then requests only
+hax-server deployment. Configure trusted Docker volume permission and Tag-event
+registry_username, registry_password, malina_deploy_api_url and
+malina_service_token secrets. Use only a Hax-scoped token. Initial bootstrap:
+publish the image before enabling Hax in Malina; the first deployment step may
+fail until Hax is enabled and its token provisioned. Retry the same tag after
+activation. No old Portainer webhook is needed.
+
 ## Chat commands
 
 | Command | Description |

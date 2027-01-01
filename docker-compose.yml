@@ -1,6 +1,6 @@
 services:
   haxball-server:
-    image: "register.kacpersledz.com/hax-server/app:0.1.0"
+    image: "register.kacpersledz.com/hax-server/app:1"
     build:
       context: .
       dockerfile: Dockerfile
